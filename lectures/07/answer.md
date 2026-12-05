@@ -86,10 +86,9 @@ Apply complete! Resources: 36 added, 0 changed, 0 destroyed.
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎
+- どこまで進んだか：発展1まで
 
-- やったこと：
-lec07 ブランチで AWS SSO ログイン・Bedrock 呼び出し確認・state 用 S3 バケット作成・フロントエンドビルド・terraform.tfvars 設定・plan / apply（36 リソース作成）・ブラウザログインとチャット送信・未認証 curl（401）確認・CloudWatch Logs 取得まで実施。
+- やったこと：lec07 ブランチで AWS SSO ログイン・Bedrock 呼び出し確認・state 用 S3 バケット作成・フロントエンドビルド・terraform.tfvars 設定・plan / apply（36 リソース作成）・ブラウザログインとチャット送信・未認証 curl（401）確認・CloudWatch Logs 取得まで実施。
 
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
 動作：2026-12-05T19:24:10Z〜19:24:44Z（UTC）に us.amazon.nova-lite-v1:0 で 3 回応答を確認（共有ロールへの切替なし）。トークン数は 1 回目 inputTokens: 10, outputTokens: 87（計 97）、2 回目 inputTokens: 105, outputTokens: 74（計 179）、3 回目 inputTokens: 192, outputTokens: 472（計 664）と履歴蓄積に伴い増加。実行時間は初回コールドスタート（Init Duration: 362.31 ms）込みで 3184.38 ms（課金 3547 ms）、2 回目 988.77 ms、3 回目 2127.85 ms。メモリは 128 MB 設定で最大 90 MB 使用。
@@ -109,11 +108,9 @@ lec07 ブランチで AWS SSO ログイン・Bedrock 呼び出し確認・state 
   - その他の AWS サービス（無料利用枠控除前の従量課金対象）：
     - Lambda（20,000 リクエスト、128 MB × 平均約 2.1 秒）、API Gateway（REST API 20,000 リクエスト）、CloudFront・S3（静的ファイル配信）、CloudWatch Logs（ログ取り込み・7日保持）にも利用量に応じた従量課金が発生する（別途 AWS 料金表・無料枠条件を確認）。
 
-- AI ツールを使った箇所と、自分で確かめた範囲：
-コマンドの実行、AWS 出力・ログ・ブラウザ動作・401 応答の確認は自分で行い、answer.md の構成整理や文章作成の補助に AI を使用。
+- AI ツールを使った箇所と、自分で確かめた範囲：コマンドの実行、AWS 出力・ログ・ブラウザ動作・401 応答の確認は自分で行い、answer.md の構成整理や文章作成の補助に AI を使用。
 
-- 気づき・疑問：
-最初は手順に沿って進めただけだったが、個々のサービスを画面から手作業で作らなくても、設定ファイルと Terraform だけで認証付きの Web アプリと LLM 連携が一通り稼働することに面白さを感じた。一方で、ログを見ると会話履歴の蓄積に伴って入力トークン数が増え、初回起動時にはコールドスタート時間もかかるため、実際の運用ではコストや応答速度を意識した設計・片付けが重要になると気づいた。
+- 気づき・疑問：最初は手順に沿って進めただけだったが、個々のサービスを画面から手作業で作らなくても、設定ファイルと Terraform だけで認証付きの Web アプリと LLM 連携が一通り稼働することに面白さを感じた。一方で、ログを見ると会話履歴の蓄積に伴って入力トークン数が増え、初回起動時にはコールドスタート時間もかかるため、実際の運用ではコストや応答速度を意識した設計・片付けが重要になると気づいた。
 
 ### 実装 の記録
 
@@ -138,11 +135,17 @@ lec07 ブランチで AWS SSO ログイン・Bedrock 呼び出し確認・state 
 <!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
 
 - 接続先と、使ったモデル：
+Google Gemini API（`https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`）、使用モデルは `gemini-3.5-flash-lite`（最初は `gemini-2.5-flash` を指定）
+
 - API の仕様（認証・リクエストとレスポンスの形）：
-- API キーの渡し方：
-- 観測した失敗と、その原因・修正の根拠：
-- 動作の結果（Lambda のログなど）：
-- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+`x-goog-api-key` ヘッダーと `Content-Type: application/json` で認証し、`contents`（各要素に `role` と `parts: [{"text": ...}]`）および `generationConfig` を POST 送信する。レスポンス JSON の `candidates[0].content.parts[0].text` から応答テキストを取得し、履歴の `assistant` は `model` に変換する
+
+- API キーの渡し方：Terraform 変数（`TF_VAR_gemini_api_key`）経由で `terraform apply` を行い、Lambda の環境変数 `GEMINI_API_KEY`（モデル名は `GEMINI_MODEL`）として渡した
+
+- 観測した失敗と、その原因・修正の根拠：最初は AWS 認証情報の期限切れ・未設定で `terraform plan` / `aws sts get-caller-identity` が失敗し、AWS access portal から最新キーを再設定して解消。その後、Lambda 実行時に `gemini-2.5-flash` で HTTP 404（新規ユーザー向け提供終了で `models/gemini-3.5-flash-lite` への更新案内）が発生したため、`lambda/index.py` のデフォルトモデルを `gemini-3.5-flash-lite` に変更して再適用した
+- 動作の結果（Lambda のログなど）：`Using Gemini model: gemini-3.5-flash-lite` で Lambda が正常動作し、チャット画面から単発応答および会話履歴を引き継いだ複数ターンの応答を確認した
+
+- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：（発展1 で終了のため実施せず）
 
 ### 発展2 の記録
 
@@ -166,6 +169,6 @@ lec07 ブランチで AWS SSO ログイン・Bedrock 呼び出し確認・state 
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
-- `terraform destroy` の最後の行：
-- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
+- 片付けの状況：済
+- `terraform destroy` の最後の行：Destroy complete! Resources: 36 destroyed.
+- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：バケット simplechat-tfstate-<ACCOUNT_ID>-us-east-1 を削除しました。

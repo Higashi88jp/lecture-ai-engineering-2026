@@ -52,6 +52,13 @@ variable "model_id" {
   default     = "us.amazon.nova-lite-v1:0"
 }
 
+variable "gemini_api_key" {
+  type        = string
+  description = "Gemini API key for Lambda"
+  sensitive   = true
+  default     = ""
+}
+
 # 第 7 回の授業のための一時的な仕組み。最終課題などでは利用不可。
 # 共有のロールは宿題提出期限のあとに消える。
 variable "shared_bedrock_role_arn" {
