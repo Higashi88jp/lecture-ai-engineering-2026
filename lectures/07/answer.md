@@ -120,9 +120,18 @@ lec07 ブランチで AWS SSO ログイン・Bedrock 呼び出し確認・state 
 <!-- 実装まで進んだら書きます。 -->
 
 - 変更したところと理由：
+`simplechat/terraform/terraform.tfvars` の `model_id` を `"us.amazon.nova-lite-v1:0"` から `"us.amazon.nova-micro-v1:0"` に変更。モデルを切り替えたときに、インフラ全体を作り直さず Lambda の環境変数のみが更新されることと、応答速度や回答の違いを確かめるため。
+
 - plan の差分（最後の行と、変わるリソース）：
+`Plan: 0 to add, 1 to change, 0 to destroy.`
+`aws_lambda_function.chat` が `update in-place` となり、`environment.variables.MODEL_ID` が `"us.amazon.nova-lite-v1:0" -> "us.amazon.nova-micro-v1:0"` に変更。
+
 - 変更の前後の結果（同じ質問での違い）：
+モデルが `us.amazon.nova-lite-v1:0` から `us.amazon.nova-micro-v1:0` に切り替わったことをログで確認。今回のログでは会話履歴の蓄積により入力トークンが `677` → `1202` に増加し、出力トークンは `512`（`stopReason: "max_tokens"`）で上限に達した。実行時間（`Duration`）は初回コールドスタート込みで `4586.67 ms`、2回目は `2417.86 ms` だった。
+
 - 戻し方と、戻した結果：
+`terraform.tfvars` の `model_id` を `"us.amazon.nova-micro-v1:0"` から元の `"us.amazon.nova-lite-v1:0"` に書き戻して保存し、`terraform plan -out=day7.tfplan` と `terraform apply day7.tfplan` を実行。
+`aws_lambda_function.chat` の環境変数 `MODEL_ID` が `"us.amazon.nova-micro-v1:0" -> "us.amazon.nova-lite-v1:0"` に更新（7秒で完了）され、`Apply complete! Resources: 0 added, 1 changed, 0 destroyed.` と `model_id = "us.amazon.nova-lite-v1:0"` を確認した。
 
 ### 発展1 の記録
 
