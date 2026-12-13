@@ -85,6 +85,7 @@ resource "aws_lambda_function" "chat" {
     variables = {
       MODEL_ID                = var.model_id
       SHARED_BEDROCK_ROLE_ARN = var.shared_bedrock_role_arn
+      GEMINI_API_KEY          = var.gemini_api_key
     }
   }
 
